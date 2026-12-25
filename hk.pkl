@@ -14,9 +14,9 @@ steps {
     fix = "ruff format {{files}}"
   }
 
-  ["pyright"] {
-    glob = List("**/*.py")
-    check = "pyright"
+  ["ty"] {
+    glob = List("**/*.py", "pyproject.toml")
+    check = "ty check"
   }
 
   ["json-validate"] {
