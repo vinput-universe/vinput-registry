@@ -31,6 +31,8 @@
   "adapter.mtranserver.description": "Expose MTranServer translation bridge for vinput-daemon.",
   "adapter.cjk-trim.title": "CJK Space Cleaner",
   "adapter.cjk-trim.description": "Remove redundant spaces around CJK punctuation and between CJK ideographs in ASR transcripts.",
+  "adapter.opencc.title": "OpenCC Chinese Conversion",
+  "adapter.opencc.description": "Convert transcripts between Simplified and Traditional Chinese (e.g. s2hk, s2twp, s2t, t2s) via system OpenCC.",
   "model.sherpa-onnx.sense-voice-zh-en-ja-ko-yue-int8.title": "SenseVoice Five-Lang",
   "model.sherpa-onnx.sense-voice-zh-en-ja-ko-yue-int8.description": "Offline/Zh/En/Ja/Ko/Yue/No punctuation/No hotwords",
   "model.sherpa-onnx.moonshine-tiny-en-int8.title": "Moonshine Tiny EN",

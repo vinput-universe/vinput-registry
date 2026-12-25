@@ -31,6 +31,8 @@
   "adapter.mtranserver.description": "为 MTranServer 提供本地翻译适配。",
   "adapter.cjk-trim.title": "CJK 空格清洗",
   "adapter.cjk-trim.description": "移除语音识别文本中 CJK 标点前后及汉字之间的多余空格。",
+  "adapter.opencc.title": "OpenCC 简繁转换",
+  "adapter.opencc.description": "通过系统 OpenCC 在简体与繁体中文之间转换识别文本（支持 s2hk、s2twp、s2t、t2s 等方案）。",
   "model.sherpa-onnx.sense-voice-zh-en-ja-ko-yue-int8.title": "SenseVoice 五语",
   "model.sherpa-onnx.sense-voice-zh-en-ja-ko-yue-int8.description": "非流/中英日韩粤/不支持标点/不支持热词",
   "model.sherpa-onnx.moonshine-tiny-en-int8.title": "Moonshine Tiny 英文",

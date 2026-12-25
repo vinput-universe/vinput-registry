@@ -63,6 +63,26 @@
       "version": "2.0.1",
       "sha256": "d6632049b0ed1b1bb62c31391b8da4c98718064d1c384565fc844ea00bcca9df",
       "vinput_version": ">= 2.0.0"
+    },
+    {
+      "id": "adapter.opencc",
+      "short_id": "opencc",
+      "command": "python3",
+      "script_urls": [
+        "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/adapters/opencc/entry.py",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/adapters/opencc/entry.py",
+        "https://ghfast.top/https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/adapters/opencc/entry.py"
+      ],
+      "readme_url": "https://github.com/vinput-universe/vinput-registry/blob/main/resources/adapters/opencc/README.md",
+      "envs": [
+        {
+          "name": "OPENCC_CONFIG",
+          "required": false
+        }
+      ],
+      "version": "1.0.0",
+      "sha256": "70d61c2b8766530b3b79dba0b890452cb4752c0ac0e6f97589bce8f2411d3f2b",
+      "vinput_version": ">= 2.0.0"
     }
   ]
 }
