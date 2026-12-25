@@ -18,13 +18,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: jdx/mise-action@v5
         with:
-          python-version: '3.12'
-
-      - name: Install ruff
-        run: pip install ruff
+          install_args: ruff
 
       - name: Ruff lint check
         run: ruff check --output-format=github .
@@ -40,13 +36,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: jdx/mise-action@v5
         with:
-          python-version: '3.12'
-
-      - name: Install ty
-        run: pip install --upgrade ty
+          install_args: ty
 
       - name: Run ty
         run: ty check --output-format github
