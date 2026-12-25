@@ -1,7 +1,7 @@
 [tools]
 hk = "latest"
 ruff = "latest"
-ty = "1.5.0"
+ty = "latest"
 "github:crate-ci/typos" = "latest"
 "github:ast-grep/ast-grep" = "latest"
 
