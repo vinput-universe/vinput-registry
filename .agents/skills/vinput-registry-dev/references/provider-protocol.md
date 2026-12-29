@@ -53,6 +53,15 @@ Provider writes **strictly clean JSONL** to `stdout`. Every line must be a valid
    ```
    - Emitted once after `finish` when the entire utterance is committed and non-empty.
    - **Single Final per Utterance**: Providers must emit at most **one** `final` event at the conclusion of recording (after `finish`), rather than multiple fragmented finals during recording. Never emit `final` on `cancel`, EOF without `finish`, fatal errors, or empty transcripts.
+   - Providers with token timing may include `tokens` in that same `final` event. The plain `final` above remains valid. Omit `tokens` when timing is unavailable.
+
+   ```json
+   {"type":"final","text":"Monday morning","tokens":[{"text":"M","offset_ms":0},{"text":"on","offset_ms":80},{"text":"da"},{"text":"y","offset_ms":310},{"text":" morning","offset_ms":440}]}
+   ```
+
+   - Preserve the recognizer's token boundaries. Each token must have a non-empty `text` string. Joining these strings in order with no separator must reproduce `final.text` exactly, including spaces.
+   - Each optional `offset_ms` gives the token onset in whole milliseconds from the first audio sample of this utterance. Use non-negative, nondecreasing integers within the original audio duration. Keep tokens with unknown onsets and omit their `offset_ms`. Never estimate missing offsets or time padding.
+   - The daemon forwards usable timing only on the [raw candidate](client-protocol.md#optional-raw-token-timing). Invalid offsets are omitted. If no valid offset remains or the token text fails to match, the transcript is still delivered without `tokens`. Batch output stays plain text.
 4. **`closed`**:
    ```json
    {"type": "closed"}

@@ -139,21 +139,23 @@ Emitted in real-time as the ASR engine accumulates text.
 - `ime` (boolean, required): Target context flag.
 
 ### 3. `committed` (Final Result Delivery)
-Emitted when recognition and post-processing finish successfully.
+Emitted when recognition and post-processing finish successfully. In this example the committed text includes punctuation added by the LLM. The raw candidate retains the ASR token boundaries.
+
 ```json
-{
-  "type": "committed",
-  "text": "Hello world.",
-  "candidates": [
-    {"text": "Hello world.", "source": "llm"},
-    {"text": "Hello world", "source": "raw"}
-  ],
-  "ime": true
-}
+{"type":"committed","text":"Monday morning.","candidates":[{"text":"Monday morning.","source":"llm"},{"text":"Monday morning","source":"raw","tokens":[{"text":"M","offset_ms":0},{"text":"on","offset_ms":80},{"text":"da"},{"text":"y","offset_ms":310},{"text":" morning","offset_ms":440}]}],"ime":true,"start_ms":1700000000000,"end_ms":1700000001000}
 ```
 - `text` (string, required): Committed final string.
 - `candidates` (array of objects, optional): Candidate list with `text` and `source` (`"llm"` | `"raw"` | `"asr"`).
 - `ime` (boolean, required): `true` indicates text has been committed to the Fcitx5 cursor; `false` indicates silent background delivery.
+- `start_ms` and `end_ms` give the utterance's audio boundaries in Unix milliseconds when available. Text-only injections have no audio range.
+
+#### Optional raw token timing
+
+Only a candidate with `"source":"raw"` may carry a `tokens` array. Never apply these offsets to an LLM rewrite. Each token has a non-empty `text` string. Concatenate the strings in order, preserving whitespace and adding no separators, to recover that candidate's exact text. A single word can span several tokens.
+
+Each optional `offset_ms` is a non-negative integer giving the token onset in milliseconds from `start_ms`. The onset of `" morning"` above is `start_ms + 440`. Zero is a valid onset. A missing offset means the onset is unknown, as for `"da"` above.
+
+The daemon keeps token text but omits offsets that go backwards, fall outside `[0, end_ms - start_ms)`, or refer only to padding. It omits the entire array if the pieces fail to reconstruct the text or no usable timing remains. Clients should accept events without `tokens` and use utterance boundaries when available.
 
 ---
 
