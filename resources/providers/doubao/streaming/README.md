@@ -16,7 +16,9 @@ Remove this model override to return to the binary protocol.
 
 Realtime uses `high` delay and server VAD (`VINPUT_ASR_END_WINDOW_SIZE`,
 800 ms by default). It waits for `session.closed` before emitting the final
-text (`VINPUT_ASR_FINISH_GRACE_SECS` defaults to 8 seconds in this mode).
+text (`VINPUT_ASR_FINISH_GRACE_SECS` defaults to 8 seconds in this mode);
+if that wait times out after `finish`, the latest recognized text is emitted
+as a fallback final instead of being dropped.
 Binary request options, including request JSON overrides, and token
 timestamps do not apply in Realtime mode.
 
@@ -113,5 +115,6 @@ Errors are written to stderr as JSONL desktop notifications.
 
 - This resource is intended to be materialized into local config and executed locally.
 - Configuration guidance for users should be derived from the env list above.
-- The upstream connection uses the official OpenSpeech binary websocket protocol,
-  not the edge AI Gateway realtime event API.
+- The legacy bigmodel connection uses the official OpenSpeech binary websocket
+  protocol, not the edge AI Gateway realtime event API. Seed-ASR 2.5 Realtime
+  uses the official `/api/v3/speech-to-text/realtime` JSON protocol.
