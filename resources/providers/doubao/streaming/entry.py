@@ -1178,9 +1178,7 @@ def run() -> int:
             raise VInputError("err_invalid_event", detail=f"Unsupported event type: {event_type or '<missing>'}")
     finally:
         if saw_finish and not _STATE.cancelled:
-            if not _FINAL_EVENT.wait(timeout=config.finish_grace_secs) and config.model == REALTIME_MODEL:
-                _STATE.upstream_error = True
-                notify_error("err_runtime", detail="Timed out waiting for session.closed")
+            _FINAL_EVENT.wait(timeout=config.finish_grace_secs)
 
         cleanup()
         reader_thread.join(timeout=1.0)
