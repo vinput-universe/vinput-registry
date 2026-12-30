@@ -17,6 +17,7 @@
         "language": "zh_en",
         "size_bytes": 136396739,
         "supports_hotwords": true,
+        "supports_token_timestamps": true,
         "runtime": "offline",
         "family": "transducer",
         "recognizer": {
@@ -74,6 +75,7 @@
         "language": "zh_en",
         "size_bytes": 133895831,
         "supports_hotwords": true,
+        "supports_token_timestamps": true,
         "runtime": "online",
         "family": "transducer",
         "recognizer": {
@@ -138,6 +140,7 @@
         "language": "zh",
         "size_bytes": 165675008,
         "supports_hotwords": false,
+        "supports_token_timestamps": true,
         "runtime": "offline",
         "family": "sense_voice",
         "recognizer": {
@@ -194,6 +197,7 @@
         "language": "multilingual",
         "size_bytes": 867395494,
         "supports_hotwords": false,
+        "supports_token_timestamps": false,
         "runtime": "offline",
         "family": "qwen3_asr",
         "recognizer": {
@@ -256,6 +260,7 @@
         "language": "zh",
         "size_bytes": 21264113,
         "supports_hotwords": false,
+        "supports_token_timestamps": true,
         "runtime": "online",
         "family": "zipformer2_ctc",
         "recognizer": {
@@ -317,6 +322,7 @@
         "language": "en",
         "size_bytes": 107600538,
         "supports_hotwords": false,
+        "supports_token_timestamps": false,
         "runtime": "offline",
         "family": "moonshine",
         "recognizer": {
@@ -374,6 +380,7 @@
         "language": "en",
         "size_bytes": 250807309,
         "supports_hotwords": false,
+        "supports_token_timestamps": false,
         "runtime": "offline",
         "family": "moonshine",
         "recognizer": {

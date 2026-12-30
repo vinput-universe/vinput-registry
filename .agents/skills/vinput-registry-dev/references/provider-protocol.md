@@ -54,6 +54,7 @@ Provider writes **strictly clean JSONL** to `stdout`. Every line must be a valid
    - Emitted once after `finish` when the entire utterance is committed and non-empty.
    - **Single Final per Utterance**: Providers must emit at most **one** `final` event at the conclusion of recording (after `finish`), rather than multiple fragmented finals during recording. Never emit `final` on `cancel`, EOF without `finish`, fatal errors, or empty transcripts.
    - Providers with token timing may include `tokens` in that same `final` event. The plain `final` above remains valid. Omit `tokens` when timing is unavailable.
+   - Providers declaring `"supports_token_timestamps": true` in `registry/providers.json` keep token timestamps disabled by default and enable them when `VINPUT_ASR_TOKEN_TIMESTAMPS=true` is set by the user.
 
    ```json
    {"type":"final","text":"Monday morning","tokens":[{"text":"M","offset_ms":0},{"text":"on","offset_ms":80},{"text":"da"},{"text":"y","offset_ms":310},{"text":" morning","offset_ms":440}]}

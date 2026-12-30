@@ -59,6 +59,7 @@ When a model archive is downloaded and extracted, `fcitx5-vinput` flattens the d
   "language": "zh_en",
   "size_bytes": 136396739,
   "supports_hotwords": true,
+  "supports_token_timestamps": true,
   "runtime": "offline",
   "family": "transducer",
   "recognizer": {
@@ -106,6 +107,9 @@ When a model archive is downloaded and extracted, `fcitx5-vinput` flattens the d
     - `model.modeling_unit` must be set (`bpe`, `bbpe`, `cjkchar`, or `cjkchar+bpe`).
     - If using BPE, `model.bpe_vocab` (e.g. `"bpe.vocab"`) and `model.bpe_model` must be specified.
 
+- **Token Timestamps (`supports_token_timestamps`)**:
+  - Boolean capability flag indicating whether the model outputs per-token timestamps through `sherpa-onnx` (`true` for `transducer`, `sense_voice`, `zipformer2_ctc`; `false` for decoder architectures without frame alignment such as `qwen3_asr` and `moonshine`).
+
 ---
 
 ## 4. Cloud ASR Providers (`registry/providers.json`)
@@ -114,7 +118,10 @@ When a model archive is downloaded and extracted, `fcitx5-vinput` flattens the d
 1. **`stream` property**:
    - `true`: Streaming duplex protocol.
    - `false`: One-shot batch protocol.
-2. **Environment Variable Namespace**:
+2. **`supports_token_timestamps` property**:
+   - Boolean capability flag indicating whether the provider can emit optional `tokens` with `offset_ms` on its `final` event.
+   - Token timestamps are opt-in via `VINPUT_ASR_TOKEN_TIMESTAMPS=true` (default `false`); do not add `VINPUT_ASR_TOKEN_TIMESTAMPS` to the registry `envs` array.
+3. **Environment Variable Namespace**:
    - All provider environment variables **must** begin with `VINPUT_ASR_`.
    - Standard variables: `VINPUT_ASR_API_KEY`, `VINPUT_ASR_MODEL`, `VINPUT_ASR_LANGUAGE`, `VINPUT_ASR_URL`, `VINPUT_ASR_WORKSPACE_ID`.
 

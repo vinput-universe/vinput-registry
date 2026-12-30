@@ -5,6 +5,7 @@
       "id": "provider.doubao.batch",
       "short_id": "doubao-batch",
       "stream": false,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/doubao/batch/entry.py",
@@ -34,6 +35,7 @@
       "id": "provider.elevenlabs.batch",
       "short_id": "11labs-batch",
       "stream": false,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/elevenlabs/batch/entry.py",
@@ -67,6 +69,7 @@
       "id": "provider.elevenlabs.streaming",
       "short_id": "11labs-stream",
       "stream": true,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/elevenlabs/streaming/entry.py",
@@ -100,6 +103,7 @@
       "id": "provider.assemblyai.batch",
       "short_id": "aai-batch",
       "stream": false,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/assemblyai/batch/entry.py",
@@ -129,6 +133,7 @@
       "id": "provider.bailian.batch",
       "short_id": "bailian-batch",
       "stream": false,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/bailian/batch/entry.py",
@@ -158,6 +163,7 @@
       "id": "provider.bailian.streaming",
       "short_id": "bailian-stream",
       "stream": true,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/bailian/streaming/entry.py",
@@ -187,6 +193,7 @@
       "id": "provider.bailian.qwen-audio3-streaming",
       "short_id": "bailian-qwen-audio3-stream",
       "stream": true,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/bailian/qwen-audio3-streaming/entry.py",
@@ -252,6 +259,7 @@
       "id": "provider.bailian.qwen-audio3-batch",
       "short_id": "bailian-qwen-audio3-batch",
       "stream": false,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/bailian/qwen-audio3-batch/entry.py",
@@ -297,6 +305,7 @@
       "id": "provider.doubao.streaming",
       "short_id": "doubao-stream",
       "stream": true,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/doubao/streaming/entry.py",
@@ -326,6 +335,7 @@
       "id": "provider.doubaoime.streaming",
       "short_id": "doubaoime-stream",
       "stream": true,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/doubaoime/streaming/entry.py",
@@ -342,6 +352,7 @@
       "id": "provider.openai-compatible.batch",
       "short_id": "oai-batch",
       "stream": false,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/openai-compatible/batch/entry.py",
@@ -371,6 +382,7 @@
       "id": "provider.openai-compatible.streaming",
       "short_id": "oai-stream",
       "stream": true,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/openai-compatible/streaming/entry.py",
@@ -408,6 +420,7 @@
       "id": "provider.mimo.batch",
       "short_id": "mimo-batch",
       "stream": false,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/mimo/batch/entry.py",
@@ -437,6 +450,7 @@
       "id": "provider.xfyun.streaming",
       "short_id": "xfyun-stream",
       "stream": true,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/xfyun/streaming/entry.py",
@@ -490,6 +504,7 @@
       "id": "provider.soniox.streaming",
       "short_id": "soniox-stream",
       "stream": true,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/soniox/streaming/entry.py",
@@ -527,6 +542,7 @@
       "id": "provider.vllm.streaming",
       "short_id": "vllm-stream",
       "stream": true,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/vllm/streaming/entry.py",
@@ -552,6 +568,7 @@
       "id": "provider.iflyime.streaming",
       "short_id": "iflyime-stream",
       "stream": true,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/iflyime/streaming/entry.py",
@@ -568,6 +585,7 @@
       "id": "provider.xfyun.iat.streaming",
       "short_id": "xfyun-iat-stream",
       "stream": true,
+      "supports_token_timestamps": false,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/xfyun/iat/streaming/entry.py",

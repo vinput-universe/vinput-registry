@@ -116,6 +116,9 @@ def validate_providers() -> tuple[list[str], set[str]]:
             errors.append(f"[{item_id}] Missing local README file: {readme_path.relative_to(ROOT)}")
         errors.extend(validate_resource_version_and_sha(item, script_path, item_id))
 
+        if "supports_token_timestamps" not in item or not isinstance(item["supports_token_timestamps"], bool):
+            errors.append(f"[{item_id}] Missing or non-boolean 'supports_token_timestamps' field")
+
         script_urls = item.get("script_urls", [])
         errors.extend(validate_mirrors(script_urls, item_id))
 
@@ -256,6 +259,8 @@ def validate_models() -> tuple[list[str], set[str]]:
 
         if not vm.get("family"):
             errors.append(f"[{item_id}] vinput_model missing required 'family' field")
+        if "supports_token_timestamps" not in vm or not isinstance(vm["supports_token_timestamps"], bool):
+            errors.append(f"[{item_id}] vinput_model missing or non-boolean 'supports_token_timestamps' field")
 
         if not isinstance(vm.get("recognizer"), dict):
             errors.append(f"[{item_id}] vinput_model missing 'recognizer' object")
