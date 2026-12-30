@@ -123,9 +123,12 @@ def emit_partial(text: str) -> None:
     emit_event({"type": "partial", "text": text})
 
 
-def emit_final(text: str) -> None:
+def emit_final(text: str, tokens: list[dict[str, Any]] | None = None) -> None:
     """Emit committed final transcript event to stdout."""
-    emit_event({"type": "final", "text": text})
+    payload: dict[str, Any] = {"type": "final", "text": text}
+    if tokens:
+        payload["tokens"] = tokens
+    emit_event(payload)
 
 
 def emit_closed() -> None:
@@ -137,6 +140,34 @@ def normalize_transcript_text(text: str) -> str:
     return " ".join(text.split()).strip()
 
 
+def parse_offset_ms(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if value < 0 or value != value or value in {float("inf"), float("-inf")}:
+        return None
+    return round(value)
+
+
+def finalize_tokens(final_text: str, items: list[tuple[str, int | None]]) -> list[dict[str, Any]] | None:
+    if not final_text or not items:
+        return None
+    tokens: list[dict[str, Any]] = []
+    last_ms = -1
+    has_timing = False
+    for index, (piece, offset_ms) in enumerate(items):
+        if index > 0:
+            tokens.append({"text": " "})
+        token: dict[str, Any] = {"text": piece}
+        if offset_ms is not None and offset_ms >= last_ms:
+            token["offset_ms"] = offset_ms
+            last_ms = offset_ms
+            has_timing = True
+        tokens.append(token)
+    if not has_timing or "".join(str(item["text"]) for item in tokens) != final_text:
+        return None
+    return tokens
+
+
 @dataclass(frozen=True)
 class StreamingConfig:
     api_key: str
@@ -146,6 +177,7 @@ class StreamingConfig:
     target_sample_rate: int
     keepalive_secs: float
     url: str
+    token_timestamps: bool = False
 
 
 def require_env(name: str) -> str:
@@ -242,6 +274,8 @@ class SessionState:
     committed_text: str = ""
     latest_partial_text: str = ""
     pending_tokens: list[str] = field(default_factory=list)
+    committed_token_items: list[tuple[str, int | None]] = field(default_factory=list)
+    pending_token_items: list[tuple[str, int | None]] = field(default_factory=list)
     server_finished: bool = False
 
     def current_transcript(self) -> str:
@@ -518,17 +552,22 @@ def redact_start_request(request: dict[str, Any]) -> dict[str, Any]:
 def apply_tokens(tokens: list[Any], state: SessionState) -> None:
     committed_words: list[str] = []
     pending_words: list[str] = []
+    committed_items: list[tuple[str, int | None]] = []
+    pending_items: list[tuple[str, int | None]] = []
 
     for item in tokens:
         if not isinstance(item, dict):
             continue
-        text = str(item.get("text", "")).strip()
+        text = normalize_transcript_text(str(item.get("text", "")))
         if not text or text in {"<end>", "<fin>"}:
             continue
+        offset_ms = None if item.get("translation_status") == "translation" else parse_offset_ms(item.get("start_ms"))
         if bool(item.get("is_final", False)):
             committed_words.append(text)
+            committed_items.append((text, offset_ms))
         else:
             pending_words.append(text)
+            pending_items.append((text, offset_ms))
 
     if committed_words:
         new_committed = " ".join(committed_words)
@@ -536,7 +575,9 @@ def apply_tokens(tokens: list[Any], state: SessionState) -> None:
             state.committed_text += " " + new_committed
         else:
             state.committed_text = new_committed
+        state.committed_token_items.extend(committed_items)
     state.pending_tokens = pending_words
+    state.pending_token_items = pending_items
 
     emit_partial_state(state)
 
@@ -569,6 +610,7 @@ def load_config() -> StreamingConfig:
     target_sample_rate = optional_int_env("VINPUT_ASR_TARGET_SAMPLE_RATE", DEFAULT_TARGET_SAMPLE_RATE)
     keepalive_secs = optional_float_env("VINPUT_ASR_KEEPALIVE_SECS", DEFAULT_KEEPALIVE_SECS)
     url = build_url()
+    token_timestamps = optional_bool_env("VINPUT_ASR_TOKEN_TIMESTAMPS", False)
 
     return StreamingConfig(
         api_key=api_key,
@@ -578,6 +620,7 @@ def load_config() -> StreamingConfig:
         target_sample_rate=target_sample_rate,
         keepalive_secs=keepalive_secs,
         url=url,
+        token_timestamps=token_timestamps,
     )
 
 
@@ -749,7 +792,12 @@ def run() -> int:
         if saw_finish and not state.cancelled and not state.error and not state.final_emitted:
             final_text = state.current_transcript() or state.latest_partial_text
             if final_text:
-                emit_final(final_text)
+                final_tokens = (
+                    finalize_tokens(final_text, state.committed_token_items + state.pending_token_items)
+                    if config.token_timestamps
+                    else None
+                )
+                emit_final(final_text, final_tokens)
                 state.final_emitted = True
         if not state.closed:
             emit_closed()

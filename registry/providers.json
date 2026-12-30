@@ -193,7 +193,7 @@
       "id": "provider.bailian.qwen-audio3-streaming",
       "short_id": "bailian-qwen-audio3-stream",
       "stream": true,
-      "supports_token_timestamps": false,
+      "supports_token_timestamps": true,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/bailian/qwen-audio3-streaming/entry.py",
@@ -251,8 +251,8 @@
           "required": false
         }
       ],
-      "version": "2.0.2",
-      "sha256": "1d4e903cb1aa95709d70a74b9538ff882f8f1ca8c7867bfb00a25b188bd18886",
+      "version": "2.1.0",
+      "sha256": "8f4a131788e86408223b76304c3f339e905711a8dcd56467685641149f42ec11",
       "vinput_version": ">= 2.0.0"
     },
     {
@@ -504,7 +504,7 @@
       "id": "provider.soniox.streaming",
       "short_id": "soniox-stream",
       "stream": true,
-      "supports_token_timestamps": false,
+      "supports_token_timestamps": true,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/soniox/streaming/entry.py",
@@ -534,8 +534,8 @@
           "required": false
         }
       ],
-      "version": "2.0.2",
-      "sha256": "1f4a7e81d2de9bac4dfb3178a370b7febd89fe7fabb1acdcd30676ed0a29c98e",
+      "version": "2.1.0",
+      "sha256": "320b198cadbf4d3dcaa1cef58c977512f08a21b9e438b22f1532b168cf8b11dc",
       "vinput_version": ">= 2.0.0"
     },
     {

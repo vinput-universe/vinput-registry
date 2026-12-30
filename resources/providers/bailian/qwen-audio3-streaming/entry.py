@@ -19,6 +19,7 @@ import ssl
 import struct
 import sys
 import threading
+import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -132,9 +133,12 @@ def emit_partial(text: str) -> None:
     emit_event({"type": "partial", "text": text})
 
 
-def emit_final(text: str) -> None:
+def emit_final(text: str, tokens: list[dict[str, Any]] | None = None) -> None:
     """Emit committed final transcript event to stdout."""
-    emit_event({"type": "final", "text": text})
+    payload: dict[str, Any] = {"type": "final", "text": text}
+    if tokens:
+        payload["tokens"] = tokens
+    emit_event(payload)
 
 
 def emit_closed() -> None:
@@ -164,6 +168,101 @@ def combine_transcript(committed_text: str, current_text: str) -> str:
     return committed + delimiter + current
 
 
+def parse_offset_ms(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if value < 0 or value != value or value in {float("inf"), float("-inf")}:
+        return None
+    return round(value)
+
+
+def is_gap_text(text: str) -> bool:
+    return all(ch.isspace() or unicodedata.category(ch)[:1] in {"P", "S", "Z"} for ch in text)
+
+
+def align_sentence_words(sentence_text: str, words: Any) -> list[dict[str, Any]] | None:
+    if not sentence_text or not isinstance(words, list) or not words:
+        return None
+    tokens: list[dict[str, Any]] = []
+    pos = 0
+    has_timing = False
+    for item in words:
+        if not isinstance(item, dict):
+            continue
+        word_text = normalize_transcript_text(str(item.get("text", "")))
+        punc_text = normalize_transcript_text(str(item.get("punctuation", "")))
+        if word_text:
+            idx = sentence_text.find(word_text, pos)
+            if idx < 0 or not is_gap_text(sentence_text[pos:idx]):
+                return None
+            if idx > pos:
+                tokens.append({"text": sentence_text[pos:idx]})
+            tok: dict[str, Any] = {"text": word_text}
+            offset_ms = parse_offset_ms(item.get("begin_time"))
+            if offset_ms is not None:
+                tok["offset_ms"] = offset_ms
+                has_timing = True
+            tokens.append(tok)
+            pos = idx + len(word_text)
+        if punc_text and sentence_text.startswith(punc_text, pos):
+            tokens.append({"text": punc_text})
+            pos += len(punc_text)
+    if pos < len(sentence_text):
+        tail = sentence_text[pos:]
+        if not is_gap_text(tail):
+            return None
+        tokens.append({"text": tail})
+    if not has_timing or "".join(str(t["text"]) for t in tokens) != sentence_text:
+        return None
+    return tokens
+
+
+def combine_token_lists(
+    committed_text: str,
+    committed_tokens: list[dict[str, Any]],
+    current_text: str,
+    current_tokens: list[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    committed = normalize_transcript_text(committed_text)
+    current = normalize_transcript_text(current_text)
+    cur_list = current_tokens if current_tokens else ([{"text": current}] if current else [])
+    com_list = committed_tokens if committed_tokens else ([{"text": committed}] if committed else [])
+    if not committed:
+        return list(cur_list)
+    if not current:
+        return list(com_list)
+    if current == committed or current.startswith(committed):
+        return list(cur_list)
+    if committed.endswith(current):
+        return list(com_list)
+    has_cjk = any("\u4e00" <= char <= "\u9fff" for char in committed[-1:] + current[:1])
+    if has_cjk:
+        return [*com_list, *cur_list]
+    return [*com_list, {"text": " "}, *cur_list]
+
+
+def finalize_tokens(final_text: str, raw_tokens: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    if not final_text or not raw_tokens:
+        return None
+    tokens: list[dict[str, Any]] = []
+    last_ms = -1
+    has_timing = False
+    for item in raw_tokens:
+        piece = str(item.get("text", ""))
+        if not piece:
+            continue
+        token: dict[str, Any] = {"text": piece}
+        offset_ms = parse_offset_ms(item.get("offset_ms"))
+        if offset_ms is not None and offset_ms >= last_ms:
+            token["offset_ms"] = offset_ms
+            last_ms = offset_ms
+            has_timing = True
+        tokens.append(token)
+    if not has_timing or "".join(str(t["text"]) for t in tokens) != final_text:
+        return None
+    return tokens
+
+
 @dataclass(frozen=True)
 class StreamingConfig:
     api_key: str
@@ -172,6 +271,7 @@ class StreamingConfig:
     finish_grace_secs: float
     endpoint: str
     prompt: str | None
+    token_timestamps: bool = False
 
 
 def require_env(name: str) -> str:
@@ -231,6 +331,7 @@ def load_config() -> StreamingConfig:
     finish_grace = optional_float_env("VINPUT_ASR_FINISH_GRACE_SECS", DEFAULT_FINISH_GRACE_SECS)
     endpoint = resolve_endpoint()
     prompt = optional_env("VINPUT_ASR_PROMPT") or None
+    token_timestamps = optional_bool_env("VINPUT_ASR_TOKEN_TIMESTAMPS", False)
     return StreamingConfig(
         api_key=api_key,
         model=model,
@@ -238,6 +339,7 @@ def load_config() -> StreamingConfig:
         finish_grace_secs=finish_grace,
         endpoint=endpoint,
         prompt=prompt,
+        token_timestamps=token_timestamps,
     )
 
 
@@ -251,6 +353,8 @@ class SessionState:
     committed_text: str = ""
     latest_sentence_text: str = ""
     latest_partial_text: str = ""
+    committed_tokens: list[dict[str, Any]] = field(default_factory=list)
+    latest_sentence_tokens: list[dict[str, Any]] | None = None
     server_finished: bool = False
     final_emitted: bool = False
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -258,6 +362,14 @@ class SessionState:
 
     def current_transcript(self) -> str:
         return combine_transcript(self.committed_text, self.latest_sentence_text)
+
+    def current_tokens(self) -> list[dict[str, Any]]:
+        return combine_token_lists(
+            self.committed_text,
+            self.committed_tokens,
+            self.latest_sentence_text,
+            self.latest_sentence_tokens,
+        )
 
 
 def emit_partial_state(state: SessionState) -> bool:
@@ -269,13 +381,20 @@ def emit_partial_state(state: SessionState) -> bool:
     return True
 
 
-def commit_sentence(state: SessionState, sentence_text: str) -> bool:
+def commit_sentence(
+    state: SessionState,
+    sentence_text: str,
+    sentence_tokens: list[dict[str, Any]] | None = None,
+) -> bool:
     cleaned = normalize_transcript_text(sentence_text)
     if not cleaned:
         state.latest_sentence_text = ""
+        state.latest_sentence_tokens = None
         return False
+    state.committed_tokens = combine_token_lists(state.committed_text, state.committed_tokens, cleaned, sentence_tokens)
     state.committed_text = combine_transcript(state.committed_text, cleaned)
     state.latest_sentence_text = ""
+    state.latest_sentence_tokens = None
     return emit_partial_state(state)
 
 
@@ -567,11 +686,13 @@ def handle_result_generated(message: dict[str, Any], state: SessionState) -> Non
     if not cleaned:
         return
 
+    aligned_words = align_sentence_words(cleaned, sentence.get("words"))
     if sentence.get("end_time") is not None:
-        commit_sentence(state, cleaned)
+        commit_sentence(state, cleaned, aligned_words)
         return
 
     state.latest_sentence_text = cleaned
+    state.latest_sentence_tokens = aligned_words
     emit_partial_state(state)
 
 
@@ -774,7 +895,8 @@ def run() -> int:
         if saw_finish and not state.cancelled and not state.error and not state.final_emitted:
             final_text = normalize_transcript_text(state.current_transcript())
             if final_text:
-                emit_final(final_text)
+                final_tokens = finalize_tokens(final_text, state.current_tokens()) if config.token_timestamps else None
+                emit_final(final_text, final_tokens)
                 state.final_emitted = True
         if not state.closed:
             emit_closed()

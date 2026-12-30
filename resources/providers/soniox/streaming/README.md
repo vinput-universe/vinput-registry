@@ -72,6 +72,9 @@ Errors are written to stderr as JSONL desktop notifications.
   Connection timeout in seconds.
 - `VINPUT_ASR_FINISH_GRACE_SECS` optional
   Extra wait time after local `finish` before the script closes the socket.
+- `VINPUT_ASR_TOKEN_TIMESTAMPS` optional
+  Set to `true` to include per-token `offset_ms` (`tokens[]`) from Soniox `start_ms`
+  on the `final` event. Defaults to `false`.
 
 ## Notes
 

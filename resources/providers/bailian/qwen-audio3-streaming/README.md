@@ -81,6 +81,9 @@ server-side sentences). One `final` event is emitted after `finish`.
   Network timeout in seconds.
 - `VINPUT_ASR_FINISH_GRACE_SECS` optional
   Extra wait time after `finish-task` before the script closes the socket.
+- `VINPUT_ASR_TOKEN_TIMESTAMPS` optional
+  Set to `true` to include per-token `offset_ms` (`tokens[]`) aligned from
+  `sentence.words[].begin_time` on the `final` event. Defaults to `false`.
 
 ## Endpoint Notes
 
