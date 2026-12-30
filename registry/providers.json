@@ -69,7 +69,7 @@
       "id": "provider.elevenlabs.streaming",
       "short_id": "11labs-stream",
       "stream": true,
-      "supports_token_timestamps": false,
+      "supports_token_timestamps": true,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/elevenlabs/streaming/entry.py",
@@ -95,8 +95,8 @@
           "required": false
         }
       ],
-      "version": "2.0.2",
-      "sha256": "60d6470a37d876b9c90f6010171cf5f7974a837d76cf6a5824a6d1fe3525e588",
+      "version": "2.1.0",
+      "sha256": "656f3809b236c4a810aec9199f7d8734d7bfb1d9b9ad26bccc4837c3bac2620f",
       "vinput_version": ">= 2.0.0"
     },
     {
@@ -305,7 +305,7 @@
       "id": "provider.doubao.streaming",
       "short_id": "doubao-stream",
       "stream": true,
-      "supports_token_timestamps": false,
+      "supports_token_timestamps": true,
       "command": "python3",
       "script_urls": [
         "https://raw.githubusercontent.com/vinput-universe/vinput-registry/main/resources/providers/doubao/streaming/entry.py",
@@ -327,8 +327,8 @@
           "required": false
         }
       ],
-      "version": "2.0.2",
-      "sha256": "47329bd51f216fb3fb3a554a33dc787d82d44c91917c3873458fe1eefe326fe0",
+      "version": "2.1.0",
+      "sha256": "ee54eb36a3a00817ef9df5f2ad6b92832762aabeafa427c3845ac5ac7f59fc50",
       "vinput_version": ">= 2.0.0"
     },
     {

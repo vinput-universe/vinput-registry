@@ -74,6 +74,10 @@ Errors are written to stderr as JSONL desktop notifications.
   Forwards `request.result_type`. Accepts `full`, `single`, `0`, or `1`.
 - `VINPUT_ASR_SHOW_UTTERANCES` optional
   Requests utterance timing data from the upstream API.
+- `VINPUT_ASR_TOKEN_TIMESTAMPS` optional
+  Set to `true` to request utterance word timestamps (`show_utterances=true`
+  unless `VINPUT_ASR_SHOW_UTTERANCES=false`) and include aligned `tokens[]`
+  with `offset_ms` on the `final` event. Defaults to `false`.
 - `VINPUT_ASR_END_WINDOW_SIZE` optional
   Forwards `request.end_window_size`.
 - `VINPUT_ASR_VAD_SEGMENT_DURATION` optional

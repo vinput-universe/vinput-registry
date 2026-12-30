@@ -44,7 +44,12 @@ Normalized transcript semantics used by this script:
 - `VINPUT_ASR_LANGUAGE` optional
 - `VINPUT_ASR_URL` optional
 - `VINPUT_ASR_AUDIO_FORMAT` optional
+- `VINPUT_ASR_TOKEN_TIMESTAMPS` optional
+  Set to `true` to enable `include_timestamps=true`, wait for the delayed
+  `committed_transcript_with_timestamps` event, and include aligned `tokens[]`
+  with `offset_ms` on the `final` event. Defaults to `false`.
 - `VINPUT_ASR_INCLUDE_TIMESTAMPS` optional
+  Alias of `VINPUT_ASR_TOKEN_TIMESTAMPS` used when `VINPUT_ASR_TOKEN_TIMESTAMPS` is unset.
 - `VINPUT_ASR_INCLUDE_LANGUAGE_DETECTION` optional
 - `VINPUT_ASR_COMMIT_STRATEGY` optional
 - `VINPUT_ASR_ELEVENLABS_NO_VERBATIM` optional

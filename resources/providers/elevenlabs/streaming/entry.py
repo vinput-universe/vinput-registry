@@ -13,6 +13,7 @@ import ssl
 import struct
 import sys
 import threading
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlencode, urlparse
@@ -120,9 +121,12 @@ def emit_partial(text: str) -> None:
     emit_event({"type": "partial", "text": text})
 
 
-def emit_final(text: str) -> None:
+def emit_final(text: str, tokens: list[dict[str, Any]] | None = None) -> None:
     """Emit committed final transcript event to stdout."""
-    emit_event({"type": "final", "text": text})
+    payload: dict[str, Any] = {"type": "final", "text": text}
+    if tokens:
+        payload["tokens"] = tokens
+    emit_event(payload)
 
 
 def emit_closed() -> None:
@@ -149,6 +153,99 @@ def combine_transcript(committed_text: str, current_text: str) -> str:
     return committed + " " + current
 
 
+def parse_seconds_to_ms(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if value < 0 or value != value or value in {float("inf"), float("-inf")}:
+        return None
+    return round(value * 1000)
+
+
+def is_gap_text(text: str) -> bool:
+    return all(ch.isspace() or unicodedata.category(ch)[:1] in {"P", "S", "Z"} for ch in text)
+
+
+def align_word_tokens(segment_text: str, words: Any) -> list[dict[str, Any]] | None:
+    if not segment_text or not isinstance(words, list) or not words:
+        return None
+    tokens: list[dict[str, Any]] = []
+    pos = 0
+    has_timing = False
+    for item in words:
+        if not isinstance(item, dict) or item.get("type") == "spacing":
+            continue
+        word_text = normalize_transcript_text(str(item.get("text", "")))
+        if not word_text:
+            continue
+        idx = segment_text.find(word_text, pos)
+        if idx < 0 or not is_gap_text(segment_text[pos:idx]):
+            return None
+        if idx > pos:
+            tokens.append({"text": segment_text[pos:idx]})
+        tok: dict[str, Any] = {"text": word_text}
+        offset_ms = parse_seconds_to_ms(item.get("start"))
+        if offset_ms is not None:
+            tok["offset_ms"] = offset_ms
+            has_timing = True
+        tokens.append(tok)
+        pos = idx + len(word_text)
+    if pos < len(segment_text):
+        tail = segment_text[pos:]
+        if not is_gap_text(tail):
+            return None
+        tokens.append({"text": tail})
+    if not has_timing or "".join(str(t["text"]) for t in tokens) != segment_text:
+        return None
+    return tokens
+
+
+def combine_segment_tokens(
+    segments: list[str], segment_tokens: list[list[dict[str, Any]] | None]
+) -> tuple[str, list[dict[str, Any]]]:
+    combined_text = ""
+    combined_tokens: list[dict[str, Any]] = []
+    for seg_text, seg_toks in zip(segments, segment_tokens, strict=False):
+        current = normalize_transcript_text(seg_text)
+        if not current:
+            continue
+        cur_list = seg_toks if seg_toks else [{"text": current}]
+        if not combined_text:
+            combined_text = current
+            combined_tokens = list(cur_list)
+            continue
+        if current == combined_text or current.startswith(combined_text):
+            combined_text = current
+            combined_tokens = list(cur_list)
+            continue
+        if combined_text.endswith(current):
+            continue
+        combined_text = combined_text + " " + current
+        combined_tokens = [*combined_tokens, {"text": " "}, *cur_list]
+    return combined_text, combined_tokens
+
+
+def finalize_tokens(final_text: str, raw_tokens: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    if not final_text or not raw_tokens:
+        return None
+    tokens: list[dict[str, Any]] = []
+    last_ms = -1
+    has_timing = False
+    for item in raw_tokens:
+        piece = str(item.get("text", ""))
+        if not piece:
+            continue
+        tok: dict[str, Any] = {"text": piece}
+        raw_ms = item.get("offset_ms")
+        if isinstance(raw_ms, int) and not isinstance(raw_ms, bool) and raw_ms >= max(0, last_ms):
+            tok["offset_ms"] = raw_ms
+            last_ms = raw_ms
+            has_timing = True
+        tokens.append(tok)
+    if not has_timing or "".join(str(t["text"]) for t in tokens) != final_text:
+        return None
+    return tokens
+
+
 @dataclass(frozen=True)
 class StreamingConfig:
     api_key: str
@@ -156,6 +253,7 @@ class StreamingConfig:
     timeout: int
     finish_grace_secs: float
     url: str
+    include_timestamps: bool = False
 
 
 def require_env(name: str) -> str:
@@ -198,14 +296,25 @@ def optional_bool_env(name: str, default: bool) -> bool:
     return val.strip().lower() not in {"0", "false", "no", "off"}
 
 
-def build_url() -> str:
+def resolve_include_timestamps() -> bool:
+    explicit = os.getenv("VINPUT_ASR_TOKEN_TIMESTAMPS")
+    if explicit is not None and explicit.strip():
+        return explicit.strip().lower() not in {"0", "false", "no", "off"}
+    return optional_bool_env("VINPUT_ASR_INCLUDE_TIMESTAMPS", False)
+
+
+def build_url(include_timestamps: bool | None = None) -> str:
     base_url = optional_env("VINPUT_ASR_URL", DEFAULT_URL)
+    if include_timestamps is None:
+        include_timestamps = resolve_include_timestamps()
     query: dict[str, Any] = {
         "model_id": optional_env("VINPUT_ASR_MODEL", DEFAULT_MODEL),
         "enable_logging": str(optional_bool_env("VINPUT_ASR_ENABLE_LOGGING", True)).lower(),
         "tag_audio_events": str(optional_bool_env("VINPUT_ASR_TAG_AUDIO_EVENTS", False)).lower(),
         "no_verbatim": str(optional_bool_env("VINPUT_ASR_ELEVENLABS_NO_VERBATIM", False)).lower(),
     }
+    if include_timestamps:
+        query["include_timestamps"] = "true"
     language = optional_env("VINPUT_ASR_LANGUAGE")
     if language:
         query["language_code"] = language
@@ -217,13 +326,15 @@ def load_config() -> StreamingConfig:
     model = optional_env("VINPUT_ASR_MODEL", DEFAULT_MODEL)
     timeout = optional_int_env("VINPUT_ASR_TIMEOUT", DEFAULT_TIMEOUT)
     finish_grace = optional_float_env("VINPUT_ASR_FINISH_GRACE_SECS", DEFAULT_FINISH_GRACE_SECS)
-    url = build_url()
+    include_timestamps = resolve_include_timestamps()
+    url = build_url(include_timestamps)
     return StreamingConfig(
         api_key=api_key,
         model=model,
         timeout=timeout,
         finish_grace_secs=finish_grace,
         url=url,
+        include_timestamps=include_timestamps,
     )
 
 
@@ -236,13 +347,25 @@ class SessionState:
     finishing: bool = False
     has_audio: bool = False
     final_emitted: bool = False
+    include_timestamps: bool = False
     confirmed_text: str = ""
     latest_partial_text: str = ""
     partials: dict[str, str] = field(default_factory=dict)
+    committed_segments: list[str] = field(default_factory=list)
+    committed_segment_tokens: list[list[dict[str, Any]] | None] = field(default_factory=list)
+    unmatched_committed_indices: list[int] = field(default_factory=list)
     commit_event: threading.Event = field(default_factory=threading.Event)
 
     def current_transcript(self) -> str:
         return normalize_transcript_text(self.latest_partial_text or self.confirmed_text)
+
+    def current_tokens(self, final_text: str) -> list[dict[str, Any]] | None:
+        if not self.include_timestamps or not self.committed_segments:
+            return None
+        combined_text, combined_tokens = combine_segment_tokens(self.committed_segments, self.committed_segment_tokens)
+        if combined_text != final_text:
+            return None
+        return finalize_tokens(final_text, combined_tokens)
 
 
 class WebSocketClient:
@@ -453,6 +576,47 @@ class WebSocketClient:
         return data
 
 
+def _refresh_confirmed_state(state: SessionState) -> None:
+    full_text, _ = combine_segment_tokens(state.committed_segments, state.committed_segment_tokens)
+    state.confirmed_text = full_text
+    if full_text and full_text != state.latest_partial_text:
+        state.latest_partial_text = full_text
+        emit_partial(full_text)
+
+
+def handle_committed_message(message_type: str, message: dict[str, Any], state: SessionState) -> None:
+    seg_text = normalize_transcript_text(str(message.get("text", "")))
+    if not state.include_timestamps:
+        full_text = combine_transcript(state.confirmed_text, seg_text)
+        state.confirmed_text = full_text
+        if full_text and full_text != state.latest_partial_text:
+            state.latest_partial_text = full_text
+            emit_partial(full_text)
+        if state.finishing:
+            state.commit_event.set()
+        return
+
+    if message_type == "committed_transcript":
+        idx = len(state.committed_segments)
+        state.committed_segments.append(seg_text)
+        state.committed_segment_tokens.append(None)
+        state.unmatched_committed_indices.append(idx)
+        _refresh_confirmed_state(state)
+        return
+
+    seg_tokens = align_word_tokens(seg_text, message.get("words"))
+    if state.unmatched_committed_indices:
+        idx = state.unmatched_committed_indices.pop(0)
+        state.committed_segments[idx] = seg_text
+        state.committed_segment_tokens[idx] = seg_tokens
+    else:
+        state.committed_segments.append(seg_text)
+        state.committed_segment_tokens.append(seg_tokens)
+    _refresh_confirmed_state(state)
+    if state.finishing and not state.unmatched_committed_indices:
+        state.commit_event.set()
+
+
 def handle_server_message(message: dict[str, Any], state: SessionState) -> None:
     message_type = str(message.get("message_type", "")).strip()
 
@@ -472,13 +636,7 @@ def handle_server_message(message: dict[str, Any], state: SessionState) -> None:
         return
 
     if message_type in {"committed_transcript", "committed_transcript_with_timestamps"}:
-        full_text = combine_transcript(state.confirmed_text, str(message.get("text", "")).strip())
-        state.confirmed_text = full_text
-        if full_text and full_text != state.latest_partial_text:
-            state.latest_partial_text = full_text
-            emit_partial(full_text)
-        if state.finishing:
-            state.commit_event.set()
+        handle_committed_message(message_type, message, state)
         return
 
     if message_type.endswith("error") or message_type == "error":
@@ -497,7 +655,7 @@ _STOP_EVENT = threading.Event()
 def connect(config: StreamingConfig) -> None:
     global _CLIENT, _STATE
     _CLIENT = WebSocketClient(config.url, {"xi-api-key": config.api_key}, config.timeout)
-    _STATE = SessionState()
+    _STATE = SessionState(include_timestamps=config.include_timestamps)
 
 
 def on_audio_chunk(pcm_bytes: bytes) -> None:
@@ -641,7 +799,8 @@ def run() -> int:
         if saw_finish and not state.cancelled and not state.error and not state.final_emitted:
             final_text = state.current_transcript()
             if final_text:
-                emit_final(final_text)
+                final_tokens = state.current_tokens(final_text) if config.include_timestamps else None
+                emit_final(final_text, final_tokens)
                 state.final_emitted = True
         if not state.closed:
             emit_closed()

@@ -14,6 +14,7 @@ import ssl
 import struct
 import sys
 import threading
+import unicodedata
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -148,9 +149,12 @@ def emit_partial(text: str) -> None:
     emit_event({"type": "partial", "text": text})
 
 
-def emit_final(text: str) -> None:
+def emit_final(text: str, tokens: list[dict[str, Any]] | None = None) -> None:
     """Emit committed final transcript event to stdout."""
-    emit_event({"type": "final", "text": text})
+    payload: dict[str, Any] = {"type": "final", "text": text}
+    if tokens:
+        payload["tokens"] = tokens
+    emit_event(payload)
 
 
 def emit_closed() -> None:
@@ -177,6 +181,52 @@ def combine_transcript(committed_text: str, current_text: str) -> str:
     return committed + " " + current
 
 
+def parse_offset_ms(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if value < 0 or value != value or value in {float("inf"), float("-inf")}:
+        return None
+    return round(value)
+
+
+def is_gap_text(text: str) -> bool:
+    return all(ch.isspace() or unicodedata.category(ch)[:1] in {"P", "S", "Z"} for ch in text)
+
+
+def align_word_tokens(final_text: str, words: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    if not final_text or not words:
+        return None
+    tokens: list[dict[str, Any]] = []
+    pos = 0
+    last_ms = -1
+    has_timing = False
+    for item in words:
+        word_text = normalize_transcript_text(str(item.get("text", "")))
+        if not word_text:
+            continue
+        idx = final_text.find(word_text, pos)
+        if idx < 0 or not is_gap_text(final_text[pos:idx]):
+            return None
+        if idx > pos:
+            tokens.append({"text": final_text[pos:idx]})
+        tok: dict[str, Any] = {"text": word_text}
+        offset_ms = parse_offset_ms(item.get("start_time"))
+        if offset_ms is not None and offset_ms >= last_ms:
+            tok["offset_ms"] = offset_ms
+            last_ms = offset_ms
+            has_timing = True
+        tokens.append(tok)
+        pos = idx + len(word_text)
+    if pos < len(final_text):
+        tail = final_text[pos:]
+        if not is_gap_text(tail):
+            return None
+        tokens.append({"text": tail})
+    if not has_timing or "".join(str(t["text"]) for t in tokens) != final_text:
+        return None
+    return tokens
+
+
 @dataclass
 class ProviderState:
     error: str | None = None
@@ -185,6 +235,7 @@ class ProviderState:
     confirmed_text: str = ""
     latest_partial_text: str = ""
     last_final_text: str = ""
+    latest_tokens: list[dict[str, Any]] | None = None
     final_received: bool = False
     final_emitted: bool = False
     upstream_error: bool = False
@@ -211,6 +262,7 @@ class StreamingConfig:
     timeout: int
     finish_grace_secs: float
     request_payload: dict[str, Any]
+    token_timestamps: bool = False
 
 
 def get_optional_env(name: str, default: str = "") -> str:
@@ -343,9 +395,10 @@ def build_request_payload(model: str, user_id: str) -> dict[str, Any]:
     if result_type:
         request["result_type"] = coerce_result_type(result_type)
 
+    token_timestamps = get_optional_bool_env("VINPUT_ASR_TOKEN_TIMESTAMPS") is True
     if show_utterances is not None:
         request["show_utterances"] = show_utterances
-    elif any(
+    elif token_timestamps or any(
         value is not None
         for value in (
             show_speech_rate,
@@ -389,6 +442,7 @@ def load_config() -> StreamingConfig:
         get_optional_float_env("VINPUT_ASR_FINISH_GRACE_SECS", DEFAULT_FINISH_GRACE_SECS) or DEFAULT_FINISH_GRACE_SECS
     )
 
+    token_timestamps = get_optional_bool_env("VINPUT_ASR_TOKEN_TIMESTAMPS") is True
     request_payload = build_request_payload(model, user_id)
     return StreamingConfig(
         app_id=app_id,
@@ -400,6 +454,7 @@ def load_config() -> StreamingConfig:
         timeout=timeout,
         finish_grace_secs=finish_grace_secs,
         request_payload=request_payload,
+        token_timestamps=token_timestamps,
     )
 
 
@@ -870,35 +925,46 @@ def on_cancel() -> None:
     cleanup()
 
 
+def _handle_full_server_response(packet: DecodedServerPacket) -> None:
+    if not isinstance(packet.payload, dict):
+        if packet.is_final:
+            _STATE.final_received = True
+            _FINAL_EVENT.set()
+        return
+
+    transcript, _utterances, words, _audio_info = extract_result_fields(packet.payload)
+    if packet.is_final:
+        final_text = combine_transcript(_STATE.confirmed_text, transcript)
+        if final_text:
+            _STATE.latest_partial_text = final_text
+            _STATE.confirmed_text = final_text
+            if words:
+                _STATE.latest_tokens = align_word_tokens(final_text, words)
+        _STATE.final_received = True
+        _FINAL_EVENT.set()
+        return
+
+    if not transcript:
+        return
+    combined = combine_transcript(_STATE.confirmed_text, transcript)
+    if combined and combined != _STATE.latest_partial_text:
+        _STATE.latest_partial_text = combined
+        _STATE.latest_tokens = align_word_tokens(combined, words) if words else None
+        emit_partial(combined)
+    elif combined and words:
+        _STATE.latest_tokens = align_word_tokens(combined, words)
+
+
 def on_upstream_message(raw_msg: str | bytes) -> None:
     if isinstance(raw_msg, str):
         raw_msg = raw_msg.encode("utf-8")
 
     packet = decode_server_packet(raw_msg)
     if packet.message_type == MESSAGE_TYPE_FULL_SERVER_RESPONSE:
-        if not isinstance(packet.payload, dict):
-            if packet.is_final:
-                _STATE.final_received = True
-                _FINAL_EVENT.set()
-            return
+        _handle_full_server_response(packet)
+        return
 
-        transcript, _utterances, _words, _audio_info = extract_result_fields(packet.payload)
-        if packet.is_final:
-            final_text = combine_transcript(_STATE.confirmed_text, transcript)
-            if final_text:
-                _STATE.latest_partial_text = final_text
-                _STATE.confirmed_text = final_text
-            _STATE.final_received = True
-            _FINAL_EVENT.set()
-            return
-
-        if transcript:
-            combined = combine_transcript(_STATE.confirmed_text, transcript)
-            if combined and combined != _STATE.latest_partial_text:
-                _STATE.latest_partial_text = combined
-                emit_partial(combined)
-
-    elif packet.message_type == MESSAGE_TYPE_SERVER_ERROR:
+    if packet.message_type == MESSAGE_TYPE_SERVER_ERROR:
         error_message = extract_error_message(packet.payload)
         code = str(packet.error_code or "unknown")
         notify_error("err_upstream", code=code, detail=error_message)
@@ -1019,7 +1085,10 @@ def run() -> int:
             and _STATE.latest_partial_text
             and not _STATE.final_emitted
         ):
-            emit_final(_STATE.latest_partial_text)
+            final_tokens = _STATE.latest_tokens if config.token_timestamps else None
+            if final_tokens and "".join(str(t["text"]) for t in final_tokens) != _STATE.latest_partial_text:
+                final_tokens = None
+            emit_final(_STATE.latest_partial_text, final_tokens)
             _STATE.final_emitted = True
 
         if not _STATE.closed:
