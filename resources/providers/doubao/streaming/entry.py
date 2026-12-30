@@ -16,11 +16,13 @@ import sys
 import threading
 import unicodedata
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlparse
 
 DEFAULT_URL = "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async"
+REALTIME_URL = "wss://openspeech.bytedance.com/api/v3/speech-to-text/realtime"
+REALTIME_MODEL = "seed-asr-realtime-2.5-261225"
 DEFAULT_MODEL = "bigmodel"
 DEFAULT_RESOURCE_ID = "volc.seedasr.sauc.duration"
 DEFAULT_TIMEOUT = 30
@@ -232,6 +234,7 @@ class ProviderState:
     error: str | None = None
     closed: bool = False
     cancelled: bool = False
+    items: dict[str, str] = field(default_factory=dict)
     confirmed_text: str = ""
     latest_partial_text: str = ""
     last_final_text: str = ""
@@ -433,8 +436,9 @@ def build_request_payload(model: str, user_id: str) -> dict[str, Any]:
 
 def load_config() -> StreamingConfig:
     app_id, access_key = resolve_credentials()
-    url = get_optional_env("VINPUT_ASR_URL", DEFAULT_URL)
     model = get_optional_env("VINPUT_ASR_MODEL", DEFAULT_MODEL)
+    realtime = model == REALTIME_MODEL
+    url = get_optional_env("VINPUT_ASR_URL", REALTIME_URL if realtime else DEFAULT_URL)
     resource_id = get_optional_env("VINPUT_ASR_RESOURCE_ID", DEFAULT_RESOURCE_ID)
     user_id = get_optional_env("VINPUT_ASR_USER_ID", app_id)
     timeout = get_optional_int_env("VINPUT_ASR_TIMEOUT", DEFAULT_TIMEOUT) or DEFAULT_TIMEOUT
@@ -443,7 +447,32 @@ def load_config() -> StreamingConfig:
     )
 
     token_timestamps = get_optional_bool_env("VINPUT_ASR_TOKEN_TIMESTAMPS") is True
-    request_payload = build_request_payload(model, user_id)
+    if realtime:
+        mode = get_optional_env("VINPUT_ASR_REALTIME_MODE", "transcribe")
+        if mode not in {"transcribe", "smart"}:
+            raise ConfigError("err_runtime", detail="VINPUT_ASR_REALTIME_MODE: transcribe | smart")
+        if url == DEFAULT_URL:
+            raise ConfigError("err_runtime", detail="Unset VINPUT_ASR_URL for Seed-ASR Realtime")
+        finish_grace_secs = get_optional_float_env("VINPUT_ASR_FINISH_GRACE_SECS") or 8.0
+        token_timestamps = False
+        request_payload = {
+            "session": {
+                "type": "transcription",
+                "audio": {
+                    "input": {
+                        "format": {"type": "pcm", "rate": 16000},
+                        "transcription": {"model": model, "delay": "high"},
+                        "turn_detection": {
+                            "type": "server_vad",
+                            "silence_duration_ms": get_optional_int_env("VINPUT_ASR_END_WINDOW_SIZE", 800),
+                        },
+                    }
+                },
+            },
+            "extension": {"request": {"mode": mode}},
+        }
+    else:
+        request_payload = build_request_payload(model, user_id)
     return StreamingConfig(
         app_id=app_id,
         access_key=access_key,
@@ -672,6 +701,10 @@ class WebSocketClient:
         finally:
             self._closed = True
 
+    def send_event(self, kind: str, **fields: Any) -> None:
+        event = {"type": kind, "event_id": str(uuid.uuid4()), **fields}
+        self._send_frame(0x1, json.dumps(event).encode("utf-8"))
+
     def send_binary(self, payload: bytes) -> None:
         self._send_frame(0x2, payload)
 
@@ -899,14 +932,30 @@ def connect(config: StreamingConfig) -> None:
     }
     _CLIENT = WebSocketClient(config.url, headers, config.timeout)
     session_id = _CLIENT.response_headers.get("x-api-connect-id") or connect_id
+    if config.model == REALTIME_MODEL:
+        _CLIENT.send_event("session.create", **config.request_payload)
+        frame = _CLIENT.recv_message()
+        if not frame or frame[0] != 1:
+            raise RuntimeError("Expected session.created")
+        event = json.loads(frame[1])
+        if event.get("type") != "session.created":
+            raise RuntimeError(event.get("error", {}).get("code", "Expected session.created"))
+        session_id = event.get("session", {}).get("id") or session_id
     emit_session_started(session_id)
     _STATE.session_started = True
 
-    _CLIENT.send_binary(build_full_client_request(config.request_payload))
+    if config.model != REALTIME_MODEL:
+        _CLIENT.send_binary(build_full_client_request(config.request_payload))
 
 
 def on_audio_chunk(pcm_bytes: bytes) -> None:
     if not _CLIENT or _STATE.cancelled:
+        return
+    if _CONFIG and _CONFIG.model == REALTIME_MODEL:
+        # At 16 kHz mono S16LE, 3200 bytes is 100 ms.
+        for offset in range(0, len(pcm_bytes), 3200):
+            audio = base64.b64encode(pcm_bytes[offset : offset + 3200]).decode("ascii")
+            _CLIENT.send_event("input_audio_buffer.append", audio=audio)
         return
     _CLIENT.send_binary(build_audio_request(pcm_bytes, final=False))
 
@@ -916,7 +965,10 @@ def on_finish() -> None:
     if not _CLIENT or _STATE.cancelled:
         return
     if not _SENT_FINAL:
-        _CLIENT.send_binary(build_audio_request(b"", final=True))
+        if _CONFIG and _CONFIG.model == REALTIME_MODEL:
+            _CLIENT.send_event("session.close")
+        else:
+            _CLIENT.send_binary(build_audio_request(b"", final=True))
         _SENT_FINAL = True
 
 
@@ -955,7 +1007,46 @@ def _handle_full_server_response(packet: DecodedServerPacket) -> None:
         _STATE.latest_tokens = align_word_tokens(combined, words)
 
 
+def _handle_realtime(event: dict[str, Any]) -> None:
+    kind = event["type"]
+    if kind == "session.closed":
+        _STATE.final_received = True
+        _FINAL_EVENT.set()
+        return
+    if kind == "error" or kind.endswith(".failed"):
+        raise RuntimeError(event.get("error", {}).get("code", kind))
+    items = _STATE.items
+    if kind == "input_audio_buffer.speech_started":
+        items.setdefault(event["item_id"], "")
+        return
+    if kind == "conversation.item.input_audio_transcription.partial":
+        items[event["item_id"]] = event["partial_transcript"]
+    elif kind == "conversation.item.input_audio_transcription.completed":
+        items[event["item_id"]] = event["transcript"]
+    elif kind == "conversation.transcript_edit.completed":
+        # Each edit replaces a whole window, not just the last utterance.
+        ids = event["source_item_ids"]
+        if not ids:
+            return
+        for item in ids:
+            items[item] = ""
+        items[ids[0]] = event["text"]
+    else:
+        return
+    text = ""
+    for part in items.values():
+        if text and part and text[-1].isascii() and not text[-1].isspace() and part[0].isascii() and part[0].isalnum():
+            text += " "
+        text += part
+    if text != _STATE.latest_partial_text:
+        _STATE.latest_partial_text = text
+        emit_partial(text)
+
+
 def on_upstream_message(raw_msg: str | bytes) -> None:
+    if _CONFIG and _CONFIG.model == REALTIME_MODEL:
+        _handle_realtime(json.loads(raw_msg))
+        return
     if isinstance(raw_msg, str):
         raw_msg = raw_msg.encode("utf-8")
 
@@ -988,6 +1079,7 @@ def run() -> int:
     try:
         connect(config)
     except Exception as exc:
+        cleanup()
         notify_error("err_network", detail=str(exc))
         return EXIT_RUNTIME_ERROR
 
@@ -1002,6 +1094,11 @@ def run() -> int:
                 if message is None:
                     break
                 opcode, payload = message
+                if config.model == REALTIME_MODEL:
+                    on_upstream_message(payload)
+                    if _STATE.final_received:
+                        break
+                    continue
                 if opcode == 0x1:
                     text = payload.decode("utf-8", errors="replace").strip()
                     if not text:
@@ -1028,6 +1125,15 @@ def run() -> int:
                 notify_error("err_runtime", detail=str(exc))
                 _FINAL_EVENT.set()
         finally:
+            if (
+                config.model == REALTIME_MODEL
+                and not _STATE.final_received
+                and not _STOP_EVENT.is_set()
+                and not _STATE.upstream_error
+            ):
+                _STATE.upstream_error = True
+                notify_error("err_runtime", detail="Disconnected before session.closed")
+                _FINAL_EVENT.set()
             _STOP_EVENT.set()
 
     reader_thread = threading.Thread(target=reader, daemon=True)
@@ -1072,7 +1178,9 @@ def run() -> int:
             raise VInputError("err_invalid_event", detail=f"Unsupported event type: {event_type or '<missing>'}")
     finally:
         if saw_finish and not _STATE.cancelled:
-            _FINAL_EVENT.wait(timeout=config.finish_grace_secs)
+            if not _FINAL_EVENT.wait(timeout=config.finish_grace_secs) and config.model == REALTIME_MODEL:
+                _STATE.upstream_error = True
+                notify_error("err_runtime", detail="Timed out waiting for session.closed")
 
         cleanup()
         reader_thread.join(timeout=1.0)

@@ -327,8 +327,8 @@
           "required": false
         }
       ],
-      "version": "2.1.0",
-      "sha256": "ee54eb36a3a00817ef9df5f2ad6b92832762aabeafa427c3845ac5ac7f59fc50",
+      "version": "2.2.0",
+      "sha256": "c11fbf84efec32a9813998087b61e6d8341ef97d901fc35a89fa5b09439bec4c",
       "vinput_version": ">= 2.0.0"
     },
     {

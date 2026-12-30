@@ -3,6 +3,26 @@
 Cloud ASR provider script for the official Volcengine OpenSpeech bigmodel
 streaming ASR API.
 
+## Seed-ASR 2.5 (opt-in)
+
+Keep the existing app ID, access token and matching Seed-ASR resource ID.
+Unset `VINPUT_ASR_URL` and set `VINPUT_ASR_MODEL=seed-asr-realtime-2.5-261225`
+to select the official `/api/v3/speech-to-text/realtime` JSON protocol.
+Remove this model override to return to the binary protocol.
+
+- `VINPUT_ASR_REALTIME_MODE=transcribe` (default): standard transcription.
+- `VINPUT_ASR_REALTIME_MODE=smart`: allow spoken corrections to replace text
+  within an editing window. This can change previously displayed words.
+
+Realtime uses `high` delay and server VAD (`VINPUT_ASR_END_WINDOW_SIZE`,
+800 ms by default). It waits for `session.closed` before emitting the final
+text (`VINPUT_ASR_FINISH_GRACE_SECS` defaults to 8 seconds in this mode).
+Binary request options, including request JSON overrides, and token
+timestamps do not apply in Realtime mode.
+
+[Realtime guide](https://docs.volcengine.com/docs/doubao-voice/realtime-voice-access-guide?lang=zh)
+· [Mode examples](https://docs.volcengine.com/docs/doubao-voice/real-time-speech-recognition-best-practice?lang=zh)
+
 ## Entry
 
 - `entry.py`
@@ -43,16 +63,16 @@ Errors are written to stderr as JSONL desktop notifications.
   fields above are not both present.
 - `VINPUT_ASR_URL` optional
   Full websocket URL. Defaults to
-  `wss://openspeech.bytedance.com/api/v3/sauc/bigmodel`.
+  `wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async`.
 - `VINPUT_ASR_RESOURCE_ID` optional
-  Official OpenSpeech resource id. Defaults to `volc.bigasr.sauc.duration`.
+  Official OpenSpeech resource id. Defaults to `volc.seedasr.sauc.duration`.
   Common values:
   `volc.bigasr.sauc.duration`, `volc.bigasr.sauc.concurrent`,
   `volc.seedasr.sauc.duration`, `volc.seedasr.sauc.concurrent`.
   If this does not match the service you activated, websocket upgrade may fail
   with `403 Forbidden`.
 - `VINPUT_ASR_MODEL` optional
-  Upstream `request.model_name`. Defaults to `bigmodel`.
+  Selects Realtime as described above, otherwise `request.model_name`. Defaults to `bigmodel`.
 - `VINPUT_ASR_USER_ID` optional
   Forwarded as `user.uid`. Defaults to `VINPUT_ASR_APP_ID`.
 - `VINPUT_ASR_LANGUAGE` optional
