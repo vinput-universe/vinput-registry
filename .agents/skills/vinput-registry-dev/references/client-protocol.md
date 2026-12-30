@@ -76,6 +76,24 @@ Begins microphone audio capture and ASR processing in the daemon.
   - When omitted or empty, the session uses the global configuration (which itself falls back to the PipeWire system default source when empty).
   - When set, the daemon connects this session's capture to the specified PipeWire source node. If the node cannot be matched, the daemon falls back to the global/default source and emits exactly one desktop notification (never fails silently).
   - Designed for near-field recording peripherals (Bluetooth remotes with built-in microphones): the trigger script typically forwards its own configured `VINPUT_TRIGGER_CAPTURE_DEVICE` value.
+- `asr` (string, optional) selects the ASR resource for this session. Omit it or send `""` to keep the daemon's effective ASR selection.
+- `continuous` (boolean, optional, default `false`) requires `"ime": false` when enabled. An explicit `asr` selection stays pinned across all utterances in the continuous session.
+
+#### Per-session ASR selection
+
+Use the same resource IDs as `/asr`. The override works with both `"ime": true` and `"ime": false`. It neither writes configuration nor triggers a global reload. Selecting a resource does not guarantee token timestamps.
+
+- For a configured command provider, send its exact ID, including any custom ID.
+- For local recognition, send the full `model.*` ID of an installed, usable model. If a local provider is active, the daemon uses it. Otherwise it uses the first configured local provider. The model inherits that provider's hotwords and timeout.
+
+These independent examples assume the provider is configured and the model is installed.
+
+```jsonl
+{"type":"start","ime":true,"asr":"provider.doubao.batch"}
+{"type":"start","ime":false,"continuous":true,"asr":"model.sherpa-onnx.moonshine-tiny-en-int8"}
+```
+
+`start` fails without fallback if `asr` is a non-string value (including `null`), an unknown or unavailable target, a bare local engine ID, or a local model on a Lite build. The `model.*` namespace is reserved for local models. Selecting a command provider ID in that namespace also fails without fallback.
 
 ### 2. `stop` (Finish Recording & Finalize)
 Concludes audio capture, flushes audio buffers to the ASR engine, and executes post-processing scenes.
