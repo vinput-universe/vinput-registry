@@ -336,6 +336,14 @@ class QwenAudio3StreamingProtocolTests(unittest.TestCase):
         self.assertEqual(code_mismatch, 0)
         self.assertEqual([e for e in events_mismatch if e["type"] == "final"], [{"type": "final", "text": "123"}])
 
+        # Empty/falsy values keep token timestamps disabled; on/1 enable them.
+        for falsy in ("", "0", "off", "false"):
+            with patch.dict(os.environ, {"VINPUT_ASR_API_KEY": "k", "VINPUT_ASR_TOKEN_TIMESTAMPS": falsy}, clear=True):
+                self.assertFalse(self.mod.load_config().token_timestamps)
+        for truthy in ("1", "on", "true"):
+            with patch.dict(os.environ, {"VINPUT_ASR_API_KEY": "k", "VINPUT_ASR_TOKEN_TIMESTAMPS": truthy}, clear=True):
+                self.assertTrue(self.mod.load_config().token_timestamps)
+
 
 class ElevenLabsStreamingProtocolTests(unittest.TestCase):
     @classmethod
@@ -474,11 +482,19 @@ class ElevenLabsStreamingProtocolTests(unittest.TestCase):
         self.assertEqual("".join(t["text"] for t in finals[0]["tokens"]), finals[0]["text"])
 
         # Alias VINPUT_ASR_INCLUDE_TIMESTAMPS=true is honored; explicit VINPUT_ASR_TOKEN_TIMESTAMPS=false overrides.
-        with patch.dict(os.environ, {"VINPUT_ASR_INCLUDE_TIMESTAMPS": "true"}, clear=True):
+        for truthy in ("true", "1", "on", "ON", "yes"):
+            with patch.dict(os.environ, {"VINPUT_ASR_TOKEN_TIMESTAMPS": truthy}, clear=True):
+                self.assertIn("include_timestamps=true", self.mod.build_url())
+        for falsy in ("false", "0", "off", "OFF", "no", "", "   "):
+            with patch.dict(os.environ, {"VINPUT_ASR_TOKEN_TIMESTAMPS": falsy}, clear=True):
+                self.assertNotIn("include_timestamps", self.mod.build_url())
+            with patch.dict(os.environ, {"VINPUT_ASR_INCLUDE_TIMESTAMPS": falsy}, clear=True):
+                self.assertNotIn("include_timestamps", self.mod.build_url())
+        with patch.dict(os.environ, {"VINPUT_ASR_INCLUDE_TIMESTAMPS": "on"}, clear=True):
             self.assertIn("include_timestamps=true", self.mod.build_url())
         with patch.dict(
             os.environ,
-            {"VINPUT_ASR_INCLUDE_TIMESTAMPS": "true", "VINPUT_ASR_TOKEN_TIMESTAMPS": "false"},
+            {"VINPUT_ASR_INCLUDE_TIMESTAMPS": "true", "VINPUT_ASR_TOKEN_TIMESTAMPS": "off"},
             clear=True,
         ):
             self.assertNotIn("include_timestamps", self.mod.build_url())

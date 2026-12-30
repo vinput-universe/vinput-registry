@@ -96,7 +96,7 @@
         }
       ],
       "version": "2.1.0",
-      "sha256": "656f3809b236c4a810aec9199f7d8734d7bfb1d9b9ad26bccc4837c3bac2620f",
+      "sha256": "eb6cf5d8aa7d06deeb76acdf81d68738cad4cf5259c2e010ac63fdd5642f04d2",
       "vinput_version": ">= 2.0.0"
     },
     {
@@ -252,7 +252,7 @@
         }
       ],
       "version": "2.1.0",
-      "sha256": "8f4a131788e86408223b76304c3f339e905711a8dcd56467685641149f42ec11",
+      "sha256": "bfada4c8dfedf539e826271d5b17d9b07650e1ff21a49a575b2b61715f2d5bf9",
       "vinput_version": ">= 2.0.0"
     },
     {

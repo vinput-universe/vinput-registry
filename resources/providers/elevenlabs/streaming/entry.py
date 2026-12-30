@@ -291,7 +291,7 @@ def optional_float_env(name: str, default: float) -> float:
 
 def optional_bool_env(name: str, default: bool) -> bool:
     val = os.getenv(name)
-    if val is None:
+    if val is None or not val.strip():
         return default
     return val.strip().lower() not in {"0", "false", "no", "off"}
 
